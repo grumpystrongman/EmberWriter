@@ -496,6 +496,11 @@ async def _generate_payload(
         minimum_words=minimum_words,
         scene_plan=scene_plan,
     )
+    if _is_studio_request(payload) and not payload.verify_scene_delivery:
+        messages.append({
+            "role": "system",
+            "content": "EMBER_SKIP_SCENE_DELIVERY_VERIFICATION",
+        })
 
     if streamed:
         if on_delta is None:
