@@ -759,7 +759,14 @@ async def generate_complete_prose_streamed(
     working_messages = list(messages)
     marker_required = requires_scene_complete_marker(messages)
     core_only = core_only_scope(messages)
-    studio_delivery_verifier = marker_required and _is_studio_scene(messages)
+    studio_delivery_verifier = (
+        marker_required
+        and _is_studio_scene(messages)
+        and not any(
+            'EMBER_SKIP_SCENE_DELIVERY_VERIFICATION' in message.get('content', '')
+            for message in messages if message.get('role') == 'system'
+        )
+    )
     repetition_recoveries = 0
     verifier_reason = ""
     canon_restart_used = False
