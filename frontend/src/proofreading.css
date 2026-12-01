@@ -1,0 +1,10 @@
+
+.proofreading-panel { padding: .65rem .8rem; background: #f1e8dc; color: #332c27; border: 1px solid #cbbdac; flex: 0 0 auto; }
+.proofreading-controls, .proofreading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.proofreading-controls strong { margin-right: auto; }
+.proofreading-panel button, .proofreading-panel select { border: 1px solid #c8b6a5; border-radius: 5px; padding: .3rem .55rem; background: #fffaf4; color: #332c27; font-size: .8rem; }
+.proofreading-panel p { margin: .4rem 0; font-size: .8rem; }
+.proofreading-findings { max-height: 15rem; overflow: auto; }
+.proofreading-findings article { padding: .4rem 0; border-top: 1px solid #d5c9ba; font-size: .85rem; }
+.proofreading-findings article strong { text-decoration: underline wavy #b84235; }
+.proofreading-actions { margin-top: .3rem; }

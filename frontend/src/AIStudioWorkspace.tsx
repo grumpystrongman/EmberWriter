@@ -1,3 +1,4 @@
+import ProofreadingPanel from './ProofreadingPanel'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import StudioModelRouter from './StudioModelRouter'
@@ -298,6 +299,7 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
   const [title, setTitle] = useState(() => defaultTitle('scene'))
   const [destination, setDestination] = useState<SaveDestination>('studio')
   const [deliveryScope, setDeliveryScope] = useState<DeliveryScope>('full_scene')
+  const [proofreadingOpen, setProofreadingOpen] = useState(false)
   const [verifySceneDelivery, setVerifySceneDelivery] = useState(() => localStorage.getItem('ember-studio-verify-scene-delivery') !== 'false')
   const [provider, setProvider] = useState<ProviderConfig>(readStoredProvider)
   const [models, setModels] = useState<string[]>([])
@@ -851,6 +853,20 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
                 )}
               </div>
             </div>
+            <button type="button" disabled={!output.trim() || busy} onClick={() => setProofreadingOpen(value => !value)}>Spelling &amp; Grammar</button>
+            {proofreadingOpen && <ProofreadingPanel
+              key={project.slug}
+              documentKey={project.slug + ':studio'}
+              revision={output}
+              disabled={busy}
+              onClose={() => setProofreadingOpen(false)}
+              getSegments={() => [{ start: 0, text: output }]}
+              onReplace={(finding, replacement) => {
+                if (busy || output.slice(finding.from, finding.to) !== finding.original) return false
+                setOutput(output.slice(0, finding.from) + replacement + output.slice(finding.to))
+                return true
+              }}
+            />}
             {output ? (
               <textarea
                 className="ai-studio-prose ai-studio-prose-editor"

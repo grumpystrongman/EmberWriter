@@ -13,6 +13,7 @@ import { diagnoseText, LiveDiagnostics } from './LiveDiagnostics'
 import ReviewPanel, { type ReviewAnnotation } from './ReviewPanel'
 import SprintPanel from './SprintPanel'
 import './editor.css'
+import ProofreadingPanel, { type ProofSegment } from './ProofreadingPanel'
 
 export type RichEditorHandle = {
   getSelectedText: () => string
@@ -59,6 +60,7 @@ export default forwardRef<RichEditorHandle, Props>(function RichTextEditor(
   { markdown, documentKey, disabled = false, placeholder = 'Start writing…', onChange },
   ref,
 ) {
+  const [proofreadingOpen, setProofreadingOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const [findText, setFindText] = useState('')
   const [replaceText, setReplaceText] = useState('')
@@ -335,7 +337,7 @@ export default forwardRef<RichEditorHandle, Props>(function RichTextEditor(
         <button type="button" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Undo">↶</button>
         <button type="button" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="Redo">↷</button>
         <button type="button" className={findOpen ? 'active' : ''} onClick={() => setFindOpen((value) => !value)} title="Find and replace">⌕</button>
-        <button type="button" className={spellcheckEnabled ? 'active' : ''} onClick={() => setSpellcheckEnabled((value) => !value)} title="Browser spelling suggestions">ABC</button>
+        <button type="button" className={proofreadingOpen ? 'active' : ''} onClick={() => setProofreadingOpen(value => !value)} title="Check spelling and grammar offline" aria-expanded={proofreadingOpen}>ABC Spelling &amp; Grammar</button>
         <button type="button" className={liveDiagnosticsEnabled ? 'active' : ''} onClick={() => setLiveDiagnosticsEnabled((value) => !value)} title="Live Ember prose diagnostics">Style {liveIssueCount}</button>
         <span className="toolbar-divider" />
         <button type="button" className={editor.isActive('bold') ? 'active' : ''} onClick={() => editor.chain().focus().toggleBold().run()} title="Bold"><strong>B</strong></button>
@@ -367,6 +369,58 @@ export default forwardRef<RichEditorHandle, Props>(function RichTextEditor(
           {documentWords.toLocaleString()} words · {editor.storage.characterCount.characters().toLocaleString()} chars
         </span>
       </div>
+      {proofreadingOpen && (
+        <>
+          <label className="proofreading-panel"><input type="checkbox" checked={spellcheckEnabled} onChange={event => setSpellcheckEnabled(event.target.checked)} /> Browser spelling underlines (if supported)</label>
+          <ProofreadingPanel
+            key={documentKey}
+            documentKey={documentKey}
+            revision={markdown}
+            disabled={disabled}
+            onClose={() => setProofreadingOpen(false)}
+            getSegments={() => {
+              const segments: ProofSegment[] = []
+              editor.state.doc.descendants((node, pos) => {
+                if (node.isTextblock) {
+                  // Lint contiguous text across formatting marks, but never span inline atoms.
+                  let run: ProofSegment | null = null
+                  node.forEach((child, offset) => {
+                    if (child.isText && child.text) {
+                      if (run) run.text += child.text
+                      else run = { start: pos + 1 + offset, text: child.text }
+                    } else if (run) {
+                      segments.push(run)
+                      run = null
+                    }
+                  })
+                  if (run) segments.push(run)
+                  return false
+                }
+              })
+              return segments
+            }}
+            onReplace={(finding, replacement) => {
+              if (!editor.isEditable || editor.state.doc.textBetween(finding.from, finding.to) !== finding.original) return false
+              const from = editor.state.doc.resolve(finding.from)
+              const to = editor.state.doc.resolve(finding.to)
+              if (!from.sameParent(to)) return false
+              let marks: ReturnType<typeof from.marks> | undefined
+              let mixed = false
+              editor.state.doc.nodesBetween(finding.from, finding.to, node => {
+                if (!node.isText) return
+                if (!marks) marks = [...node.marks]
+                else if (node.marks.length !== marks.length || !node.marks.every(mark => marks?.some(other => mark.eq(other)))) mixed = true
+              })
+              if (mixed || !marks) return false
+              const tr = editor.state.tr
+              if (replacement) tr.replaceWith(finding.from, finding.to, editor.schema.text(replacement, marks))
+              else tr.delete(finding.from, finding.to)
+              editor.view.dispatch(tr)
+              return true
+            }}
+          />
+        </>
+      )}
       {findOpen && (
         <div className="editor-findbar">
           <input value={findText} onChange={(event) => { setFindText(event.target.value); setFindStatus('') }} placeholder="Find" onKeyDown={(event) => { if (event.key === 'Enter') findNext() }} autoFocus />
