@@ -291,7 +291,7 @@ def test_studio_continue_context_never_tells_model_to_start_over(tmp_path: Path)
         server.server_close()
 
 
-def test_unverified_studio_scene_is_removed_after_final_rejection(tmp_path: Path) -> None:
+def test_unverified_studio_scene_is_preserved_after_final_rejection(tmp_path: Path) -> None:
     server, state, base_url = _start_fake_ollama()
     try:
         slug = _setup_project(tmp_path)
@@ -310,12 +310,46 @@ def test_unverified_studio_scene_is_removed_after_final_rejection(tmp_path: Path
         assert any(event.get("type") == "delta" for event in events), (
             "Studio may stream provisional prose while verification is pending"
         )
-        assert any(event.get("type") == "reset" for event in events), events
-        errors = [event for event in events if event.get("type") == "error"]
-        assert errors, events
-        assert not any(event.get("type") == "final" for event in events)
-        detail = str(errors[-1].get("detail", ""))
-        assert "verification failed" in detail.casefold()
+        assert not any(event.get("type") in {"reset", "error"} for event in events), events
+        finals = [event for event in events if event.get("type") == "final"]
+        assert len(finals) == 1
+        assert finals[0]["partial"] is True
+        assert finals[0]["assistance_event_id"] is None
+        assert "BUILDUP_ONLY" in finals[0]["text"]
+        assert "verification failed" in finals[0]["warning"].casefold()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+
+def test_studio_verification_opt_out_stream_and_sync(tmp_path: Path) -> None:
+    server, state, base_url = _start_fake_ollama()
+    try:
+        slug = _setup_project(tmp_path)
+        payload = _payload(
+            base_url,
+            "Write a 300 word mystery scene. STUDIO SCENE DELIVERY CONTRACT: complete the scene.",
+        )
+        payload["craft"]["heat_level"] = "simmer"
+        payload["verify_scene_delivery"] = False
+
+        with TestClient(app) as client:
+            events, final = _stream_final(client, slug, payload)
+            assert final["partial"] is False
+            assert final["text"].strip()
+            assert not any(event.get("type") == "error" for event in events)
+            response = client.post(f"/api/projects/{slug}/generate", json=payload)
+            assert response.status_code == 200, response.text
+            assert response.json()["text"].strip()
+
+        assert not state.verifier_calls
+        assert state.writer_calls
+        for call in state.writer_calls:
+            assert all(
+                "EMBER_SKIP_SCENE_DELIVERY_VERIFICATION" not in message.get("content", "")
+                for message in call["messages"]
+            )
     finally:
         server.shutdown()
         server.server_close()

@@ -512,7 +512,7 @@ def test_reasoning_stream_filter_hides_split_tags() -> None:
     assert "".join(emitted) == "Visible prose."
 
 
-def test_stream_rejected_studio_scene_is_reset_not_returned_as_partial(monkeypatch) -> None:
+def test_stream_rejected_studio_scene_is_preserved_as_unverified_partial(monkeypatch) -> None:
     payload = GenerateRequest(
         prompt="Write the requested explicit adult scene.",
         mode="write",
@@ -570,9 +570,13 @@ def test_stream_rejected_studio_scene_is_reset_not_returned_as_partial(monkeypat
             break
         events.append(event)
 
-    assert any(event.get("type") == "reset" for event in events)
-    assert any(event.get("type") == "error" for event in events)
-    assert not any(event.get("type") == "final" for event in events)
+    assert not any(event.get("type") in {"reset", "error"} for event in events)
+    finals = [event for event in events if event.get("type") == "final"]
+    assert len(finals) == 1
+    assert finals[0]["text"] == "REJECTED DRAFT"
+    assert finals[0]["partial"] is True
+    assert finals[0]["assistance_event_id"] is None
+    assert "verification failed" in str(finals[0]["warning"]).casefold()
 
 
 def test_stream_invalid_hidden_plan_fails_before_prose_generation(monkeypatch) -> None:

@@ -496,7 +496,7 @@ async def _generate_payload(
         minimum_words=minimum_words,
         scene_plan=scene_plan,
     )
-    if _is_studio_request(payload) and not payload.verify_scene_delivery:
+    if streamed and _is_studio_request(payload) and not payload.verify_scene_delivery:
         messages.append({
             "role": "system",
             "content": "EMBER_SKIP_SCENE_DELIVERY_VERIFICATION",
@@ -781,7 +781,14 @@ async def _produce_generation_stream(
                 "warning": f"Scene delivery verification failed: {exc.reason}",
             })
         else:
-            await partial_or_error(f"Scene delivery verification failed: {exc.reason}")
+            await queue.put({
+                "type": "reset",
+                "reason": "No usable manuscript remained after scene delivery verification.",
+            })
+            await queue.put({
+                "type": "error",
+                "detail": f"Scene delivery verification failed: {exc.reason}",
+            })
     except RuntimeError as exc:
         await partial_or_error(str(exc))
     except Exception as exc:  # pragma: no cover - final defensive boundary for streamed responses
