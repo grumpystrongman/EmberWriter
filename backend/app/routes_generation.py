@@ -527,7 +527,7 @@ async def _generate_payload(
     else:
         text = await generate(payload.provider, messages)
 
-    if adult_specialist and not streamed and _is_studio_request(payload) and payload.mode in PROSE_MODES:
+    if adult_specialist and not streamed and _is_studio_request(payload) and payload.mode in PROSE_MODES and payload.verify_scene_delivery:
         verdict = await verify_studio_scene_delivery(payload.provider, messages, text)
         hard_retry = (
             verdict.get("physical_continuity") is False
@@ -686,6 +686,11 @@ async def _produce_generation_stream(
                 minimum_words=minimum_words,
                 scene_plan=scene_plan,
             )
+            if _is_studio_request(payload) and not payload.verify_scene_delivery:
+                messages.append({
+                    'role': 'system',
+                    'content': 'EMBER_SKIP_SCENE_DELIVERY_VERIFICATION',
+                })
 
             if payload.mode in PROSE_MODES:
                 text = await generate_complete_prose_streamed(
@@ -758,25 +763,20 @@ async def _produce_generation_stream(
     except httpx.HTTPError as exc:
         await partial_or_error(f"Model server error: {exc}")
     except SceneDeliveryIncomplete as exc:
-        if _is_studio_request(payload):
-            streamed_parts.clear()
-            await queue.put(
-                {
-                    "type": "reset",
-                    "reason": (
-                        "Studio rejected the generated draft because it never passed final scene-delivery "
-                        "verification. The invalid prose was removed instead of being returned as a partial result."
-                    ),
-                }
-            )
-            await queue.put(
-                {
-                    "type": "error",
-                    "detail": f"Scene delivery verification failed: {exc.reason}",
-                }
-            )
+        # A failed quality check must not delete the author's generated manuscript.
+        # The accumulated draft is authoritative after any streamed reset/restart.
+        if exc.partial_text.strip():
+            await queue.put({
+                "type": "final",
+                "text": exc.partial_text.strip(),
+                "context_files": context_files,
+                "refined": False,
+                "assistance_event_id": None,
+                "partial": True,
+                "warning": f"Scene delivery verification failed: {exc.reason}",
+            })
         else:
-            await partial_or_error(str(exc))
+            await partial_or_error(f"Scene delivery verification failed: {exc.reason}")
     except RuntimeError as exc:
         await partial_or_error(str(exc))
     except Exception as exc:  # pragma: no cover - final defensive boundary for streamed responses
