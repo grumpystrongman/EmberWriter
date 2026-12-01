@@ -1,10 +1,30 @@
-
-.proofreading-panel { padding: .65rem .8rem; background: #f1e8dc; color: #332c27; border: 1px solid #cbbdac; flex: 0 0 auto; }
-.proofreading-controls, .proofreading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+/* Scope all controls to avoid global editor and Studio form styles. */
+.rich-editor-shell .proofreading-panel, .ai-studio .proofreading-panel {
+  padding: .65rem .8rem; background: #18212b; color: #e8edf3;
+  border: 1px solid #384653; flex: 0 0 auto;
+}
+.rich-editor-shell label.proofreading-panel {
+  display: flex; align-items: center; gap: .5rem; font-size: .8rem;
+}
+.rich-editor-shell label.proofreading-panel input[type=checkbox] {
+  width: 1rem; height: 1rem; min-height: 0; margin: 0; flex: 0 0 auto;
+}
+.proofreading-panel .proofreading-controls, .proofreading-panel .proofreading-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .4rem;
+}
 .proofreading-controls strong { margin-right: auto; }
-.proofreading-panel button, .proofreading-panel select { border: 1px solid #c8b6a5; border-radius: 5px; padding: .3rem .55rem; background: #fffaf4; color: #332c27; font-size: .8rem; }
+.rich-editor-shell .proofreading-panel button, .rich-editor-shell .proofreading-panel select,
+.ai-studio .proofreading-panel button, .ai-studio .proofreading-panel select {
+  width: auto; min-height: 1.85rem; border: 1px solid #485968; border-radius: 5px;
+  padding: .3rem .55rem; background: #25313e; color: #f2f5f8; font-size: .8rem;
+}
+.rich-editor-shell .proofreading-panel button:hover:not(:disabled),
+.ai-studio .proofreading-panel button:hover:not(:disabled) {
+  background: #34495a; color: #fff; border-color: #d18b59;
+}
+.proofreading-panel button:disabled { opacity: .55; }
 .proofreading-panel p { margin: .4rem 0; font-size: .8rem; }
 .proofreading-findings { max-height: 15rem; overflow: auto; }
-.proofreading-findings article { padding: .4rem 0; border-top: 1px solid #d5c9ba; font-size: .85rem; }
-.proofreading-findings article strong { text-decoration: underline wavy #b84235; }
+.proofreading-findings article { padding: .4rem 0; border-top: 1px solid #384653; font-size: .85rem; }
+.proofreading-findings article strong { text-decoration: underline wavy #f68d83; }
 .proofreading-actions { margin-top: .3rem; }
