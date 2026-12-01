@@ -298,6 +298,7 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
   const [title, setTitle] = useState(() => defaultTitle('scene'))
   const [destination, setDestination] = useState<SaveDestination>('studio')
   const [deliveryScope, setDeliveryScope] = useState<DeliveryScope>('full_scene')
+  const [verifySceneDelivery, setVerifySceneDelivery] = useState(() => localStorage.getItem('ember-studio-verify-scene-delivery') !== 'false')
   const [provider, setProvider] = useState<ProviderConfig>(readStoredProvider)
   const [models, setModels] = useState<string[]>([])
   const [modelPreferences, setModelPreferences] = useState<ModelPreferences>({})
@@ -532,6 +533,7 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
         prompt: requestPrompt,
         mode,
         delivery_scope: scope,
+        verify_scene_delivery: verifySceneDelivery,
         active_file: null,
         selected_text: STUDIO_CONTEXT_SENTINEL,
         provider,
@@ -556,7 +558,7 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
     setContextFiles([])
     streamSessionRef.current = { base: cleanBase, continuation: true }
     setStreamingDraft(true)
-    setStatus('Continuing live in Working Draft · provisional until verification passes…')
+    setStatus(verifySceneDelivery ? 'Continuing live in Working Draft · provisional until verification passes…' : 'Continuing live in Working Draft · scene verification disabled')
     try {
       const originalBrief = sceneBrief.trim() || prompt.trim() || direction
       const effectiveScope: DeliveryScope = (
@@ -576,9 +578,9 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
       if (result.partial) {
         setStatus(`Partial / unverified continuation preserved · ${words.toLocaleString()} total words · ${result.warning || 'the backend did not verify complete scene delivery'}`)
       } else if (result.refined) {
-        setStatus(`Scene continued and verified · Craft Pass applied · ${words.toLocaleString()} total words`)
+        setStatus(`Scene continued${verifySceneDelivery ? ' and verified' : ' (verification disabled)'} · Craft Pass applied · ${words.toLocaleString()} total words`)
       } else {
-        setStatus(`Scene continued and verified · ${words.toLocaleString()} total words`)
+        setStatus(`Scene continued${verifySceneDelivery ? ' and verified' : ' (verification disabled)'} · ${words.toLocaleString()} total words`)
       }
     } catch (error) {
       setStatus(`Continuation failed: ${(error as Error).message}`)
@@ -608,7 +610,7 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
     setContextFiles([])
     streamSessionRef.current = { base: '', continuation: false }
     setStreamingDraft(true)
-    setStatus(`${modeCopy.title} is writing live in Working Draft · provisional until complete…`)
+    setStatus(`${modeCopy.title} is writing live in Working Draft · ${verifySceneDelivery ? 'provisional until complete' : 'scene verification disabled'}…`)
     try {
       if (studioMode === 'scene') {
         setSceneBrief(direction)
@@ -624,9 +626,9 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
         if (result.partial) {
           setStatus(`Partial / unverified draft preserved · ${words.toLocaleString()} words · ${result.warning || 'the backend did not verify complete scene delivery'} · use Continue this scene to resume from the exact final state`)
         } else if (result.refined) {
-          setStatus(`Scene complete · backend delivery verified · Craft Pass applied · ${words.toLocaleString()} words`)
+          setStatus(`Scene complete · ${verifySceneDelivery ? 'backend delivery verified' : 'verification disabled'} · Craft Pass applied · ${words.toLocaleString()} words`)
         } else {
-          setStatus(`Scene complete · backend delivery verified · ${words.toLocaleString()} words`)
+          setStatus(`Scene complete · ${verifySceneDelivery ? 'backend delivery verified' : 'verification disabled'} · ${words.toLocaleString()} words`)
         }
         return
       }
@@ -811,6 +813,7 @@ export default function AIStudioWorkspace({ apiBase, project }: Props) {
                 <div className="ai-studio-checks">
                   <label><input type="checkbox" checked={craft.voice_lock} onChange={(event) => setCraft({ ...craft, voice_lock: event.target.checked })} /> Voice Lock</label>
                   <label><input type="checkbox" checked={craft.quality_pass} onChange={(event) => setCraft({ ...craft, quality_pass: event.target.checked })} /> Craft Pass</label>
+                  <label><input type="checkbox" checked={verifySceneDelivery} onChange={(event) => { setVerifySceneDelivery(event.target.checked); localStorage.setItem('ember-studio-verify-scene-delivery', String(event.target.checked)) }} /> Verify scene delivery</label>
                 </div>
               </div>
             )}

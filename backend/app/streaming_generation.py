@@ -756,10 +756,24 @@ async def generate_complete_prose_streamed(
 ) -> str:
     """Generate a complete scene while rejecting repeated prose and false completion."""
     accumulated = ""
+    # The request preference is internal metadata, never an instruction to the model.
+    skip_verification = any(
+        message.get("role") == "system"
+        and message.get("content") == "EMBER_SKIP_SCENE_DELIVERY_VERIFICATION"
+        for message in messages
+    )
+    messages = [
+        message for message in messages
+        if not (
+            message.get("role") == "system"
+            and message.get("content") == "EMBER_SKIP_SCENE_DELIVERY_VERIFICATION"
+        )
+    ]
     working_messages = list(messages)
     marker_required = requires_scene_complete_marker(messages)
     core_only = core_only_scope(messages)
-    studio_delivery_verifier = marker_required and _is_studio_scene(messages)
+    studio_scene = marker_required and _is_studio_scene(messages)
+    studio_delivery_verifier = studio_scene and not skip_verification
     repetition_recoveries = 0
     verifier_reason = ""
     canon_restart_used = False
@@ -845,7 +859,7 @@ async def generate_complete_prose_streamed(
             )
         )
 
-        role_failure = manuscript_role_failure(cleaned) if studio_delivery_verifier and cleaned else ""
+        role_failure = manuscript_role_failure(cleaned) if studio_scene and cleaned else ""
         if role_failure:
             event_diagnostics.append(
                 f"p{pass_index + 1}:role_failure reason='{_diagnostic_excerpt(role_failure, 280)}' "

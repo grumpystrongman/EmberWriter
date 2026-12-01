@@ -79,6 +79,7 @@ class GenerateRequest(BaseModel):
     prompt: str = Field(min_length=1)
     mode: Literal["write", "continue", "rewrite", "brainstorm", "critic", "continuity"] = "write"
     delivery_scope: Literal["full_scene", "core_only"] = "full_scene"
+    verify_scene_delivery: bool = True
     active_file: str | None = None
     selected_text: str | None = None
     provider: ProviderConfig

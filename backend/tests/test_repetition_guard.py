@@ -1491,3 +1491,88 @@ def test_novelty_filter_records_examples_of_removed_sentences() -> None:
 
     assert guard.removed_sentences == 1
     assert any("That feels amazing and I can feel you" in item for item in guard.removed_examples)
+
+
+def test_studio_verification_opt_out_skips_independent_judge(monkeypatch) -> None:
+    """The author's opt-out should not make the independent verifier a hard gate."""
+    prose = _words("original", 120) + "\n" + generation.SCENE_COMPLETE_MARKER
+
+    async def fake_stream(config, messages, *, on_delta, **kwargs):
+        assert all("EMBER_SKIP_SCENE_DELIVERY_VERIFICATION" not in m["content"] for m in messages)
+        await on_delta(prose)
+        return prose
+
+    async def unexpected_verifier(*args, **kwargs):
+        raise AssertionError("Verifier should not run when disabled")
+
+    async def emit(text):
+        pass
+
+    monkeypatch.setattr(streaming_generation, "generate_streamed", fake_stream)
+    monkeypatch.setattr(streaming_generation, "requires_scene_complete_marker", lambda messages: True)
+    monkeypatch.setattr(streaming_generation, "_is_studio_scene", lambda messages: True)
+    monkeypatch.setattr(streaming_generation, "verify_studio_scene_delivery", unexpected_verifier)
+    messages = [
+        {"role": "system", "content": "Scene writing instructions."},
+        {"role": "system", "content": "EMBER_SKIP_SCENE_DELIVERY_VERIFICATION"},
+        {"role": "user", "content": "Write a scene."},
+    ]
+
+    result = asyncio.run(
+        streaming_generation.generate_complete_prose_streamed(
+            ProviderConfig(model="test-model"),
+            messages,
+            min_words=50,
+            max_passes=1,
+            on_delta=emit,
+        )
+    )
+    assert "original119" in result
+
+
+
+def test_studio_opt_out_keeps_manuscript_role_check(monkeypatch) -> None:
+    prose = _words("draft", 120) + "\n" + generation.SCENE_COMPLETE_MARKER
+    chunks = iter(["This is a synthetic non-manuscript response.", prose])
+    statuses: list[str] = []
+
+    async def fake_stream(config, messages, *, on_delta, **kwargs):
+        raw = next(chunks)
+        await on_delta(raw)
+        return raw
+
+    async def unexpected_verifier(*args, **kwargs):
+        raise AssertionError("Independent verifier should be disabled")
+
+    async def emit(_text):
+        pass
+
+    async def status(message):
+        statuses.append(message)
+
+    monkeypatch.setattr(streaming_generation, "generate_streamed", fake_stream)
+    monkeypatch.setattr(streaming_generation, "requires_scene_complete_marker", lambda messages: True)
+    monkeypatch.setattr(streaming_generation, "_is_studio_scene", lambda messages: True)
+    monkeypatch.setattr(streaming_generation, "verify_studio_scene_delivery", unexpected_verifier)
+    monkeypatch.setattr(
+        streaming_generation,
+        "manuscript_role_failure",
+        lambda text: "not manuscript" if text.startswith("This is a synthetic") else "",
+    )
+    result = asyncio.run(
+        streaming_generation.generate_complete_prose_streamed(
+            ProviderConfig(model="test-model"),
+            [
+                {"role": "system", "content": "Scene writing instructions."},
+                {"role": "system", "content": "EMBER_SKIP_SCENE_DELIVERY_VERIFICATION"},
+                {"role": "user", "content": "Write a mystery scene."},
+            ],
+            min_words=50,
+            max_passes=1,
+            on_delta=emit,
+            on_status=status,
+        )
+    )
+    assert "synthetic non-manuscript" not in result
+    assert "draft119" in result
+    assert any("Non-manuscript assistant response detected" in message for message in statuses)
